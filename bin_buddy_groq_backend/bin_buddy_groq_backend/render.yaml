@@ -3,6 +3,7 @@ services:
     name: bin-buddy-groq
     runtime: python
     plan: free
+    rootDir: bin_buddy_groq_backend/bin_buddy_groq_backend
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn app:app
     envVars:
