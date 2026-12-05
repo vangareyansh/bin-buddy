@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Bin Buddy – Waste Sorter</title>
+<style>
+:root{--bg:#f4f6f5;--card:#fff;--text:#16211b;--muted:#5d6b63;--line:#d9e0dc;--off:#e3e8e5;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1512;--card:#19211d;--text:#eaf1ed;--muted:#9aa9a0;--line:#2a352f;--off:#2a332e}}
+:root[data-theme="dark"]{--bg:#0f1512;--card:#19211d;--text:#eaf1ed;--muted:#9aa9a0;--line:#2a352f;--off:#2a332e}
+*{box-sizing:border-box}
+body{margin:0;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom);background:var(--bg);color:var(--text);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:16px}
+h1{font-size:1.35rem;margin:4px 0 2px}
+.sub{color:var(--muted);margin:0 0 14px;font-size:.9rem}
+.cam{position:relative;background:#000;border-radius:16px;overflow:hidden;aspect-ratio:4/3}
+.cam video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;background:#000}
+.cam video.mirror{transform:scaleX(-1)}
+.guide{position:absolute;inset:14%;border:2px dotted rgba(255,255,255,.82);border-radius:14px;pointer-events:none}
+.msg{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:#fff;font-size:.95rem;pointer-events:none}
+.cam.live .guide,.cam.live .msg{display:none}
+.btns{display:flex;gap:10px;margin:12px 0;flex-wrap:wrap}
+button,select{flex:1;min-width:130px;padding:14px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--text);font:600 1rem system-ui,sans-serif;cursor:pointer}
+button.primary{background:#1d7a4d;border-color:#1d7a4d;color:#fff}
+button:disabled{opacity:.5;cursor:not-allowed}
+select{font-weight:400;flex:1 1 100%}
+select[hidden]{display:none}
+.model-status{margin:2px 0 12px}
+.note{font-size:.82rem}
+.lights{display:flex;gap:10px;margin:12px 0 14px}
+.bin{flex:1;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 6px;text-align:center;transition:.2s}
+.bulb{width:52px;height:52px;border-radius:50%;margin:0 auto 8px;background:var(--off);transition:.2s}
+.bin b{display:block;font-size:.95rem}
+.bin small{display:block;color:var(--muted);font-size:.72rem;line-height:1.25;margin-top:3px}
+.bin.green.on{border-color:#22c55e}.bin.green.on .bulb{background:#22c55e;box-shadow:0 0 24px 6px #22c55e88}
+.bin.blue.on{border-color:#3b82f6}.bin.blue.on .bulb{background:#3b82f6;box-shadow:0 0 24px 6px #3b82f688}
+.bin.grey.on{border-color:#9ca3af}.bin.grey.on .bulb{background:#9ca3af;box-shadow:0 0 24px 6px #9ca3af88}
+.res{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;min-height:68px}
+.res h2{margin:0 0 3px;font-size:1.08rem}
+.res p{margin:0;color:var(--muted);font-size:.92rem;overflow-wrap:anywhere}
+@media(min-width:860px){main{max-width:1080px;padding:24px;display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:0 24px;grid-template-areas:"head head" "intro intro" "cam btns" "cam status" "cam note" "cam bins" "cam result";align-content:start}h1{grid-area:head}.intro{grid-area:intro}.cam{grid-area:cam;align-self:start}.btns{grid-area:btns;margin-top:0}.model-status{grid-area:status}.note{grid-area:note}.lights{grid-area:bins}.res{grid-area:result}}
+@media(max-width:520px){main{padding:12px}.bulb{width:46px;height:46px}}
+</style>
+</head>
+<body>
+<main>
+<h1>♻️ Bin Buddy</h1>
+<p class="sub intro">Show one item to the camera, then tap Scan now. Bin Buddy identifies the item and applies its sorting rules.</p>
+<div class="cam" id="cameraBox">
+  <video id="v" playsinline muted autoplay></video>
+  <div class="guide" id="cameraGuide" aria-hidden="true"></div>
+  <div class="msg" id="camMsg">Tap “Start scan” and allow camera access.</div>
+</div>
+<div class="btns">
+  <button class="primary" id="scan">Start scan</button>
+  <button id="scanNow" disabled>Scan now</button>
+  <select id="camSel" aria-label="Camera" hidden></select>
+</div>
+<p class="sub model-status" id="modelStatus" role="status">Camera is off.</p>
+<p class="sub note">Green: food scraps. Blue: dry paper, metal, glass, plastic, food wrappers, food boxes and clean foam. Grey: everything else, including e-waste and batteries (separate collection). Local rules may vary.</p>
+<div class="lights">
+  <div class="bin green" id="b-green"><div class="bulb"></div><b>Green</b><small>Food &amp; wet waste</small></div>
+  <div class="bin blue" id="b-blue"><div class="bulb"></div><b>Blue</b><small>Dry paper, metal, glass, plastic, wrappers &amp; foam</small></div>
+  <div class="bin grey" id="b-grey"><div class="bulb"></div><b>Grey</b><small>Everything else / special collection</small></div>
+</div>
+<div class="res" aria-live="polite"><h2 id="rt">Ready</h2><p id="rd">Tap Start scan, then hold one item in view.</p></div>
+<canvas id="c" hidden></canvas>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const v=$('v'),c=$('c'),btn=$('scan'),scanNow=$('scanNow'),box=$('cameraBox'),camSel=$('camSel');
+let stream=null,running=false,busy=false,cooldownTimer=null,cooldownUntil=0,controller=null;
+
+function lights(bin){['green','blue','grey'].forEach(k=>$('b-'+k).classList.toggle('on',k===bin));}
+function show(t,d){$('rt').textContent=t;$('rd').textContent=d;}
+function status(t){$('modelStatus').textContent=t;}
+function updateScanNow(){
+  const left=Math.ceil((cooldownUntil-Date.now())/1000);
+  if(left>0){scanNow.disabled=true;scanNow.textContent='Retry in '+left+'s';return;}
+  clearInterval(cooldownTimer);cooldownTimer=null;
+  scanNow.textContent='Scan now';scanNow.disabled=!running||busy;
+}
+function cooldown(sec){
+  cooldownUntil=Date.now()+sec*1000;clearInterval(cooldownTimer);
+  cooldownTimer=setInterval(()=>{updateScanNow();if(!cooldownTimer&&running&&!busy)status('Camera live · ready to scan');},250);
+  updateScanNow();
+}
+
+async function startCamera(){
+  if(!window.isSecureContext) throw new Error('The camera needs the secure https:// address of this site.');
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia) throw new Error('This browser cannot access the camera. Use the latest Chrome.');
+  const id=camSel.value,tries=[];
+  if(id) tries.push({video:{deviceId:{exact:id},width:{ideal:1280}},audio:false});
+  tries.push({video:{facingMode:{ideal:'environment'},width:{ideal:1280}},audio:false},{video:true,audio:false});
+  let err=null;
+  for(const k of tries){
+    try{stream=await navigator.mediaDevices.getUserMedia(k);err=null;break;}
+    catch(e){err=e;if(e.name==='NotAllowedError'||e.name==='SecurityError')break;}
+  }
+  if(err||!stream){
+    const n=err&&err.name;
+    throw new Error(n==='NotAllowedError'?'Camera permission was blocked. Click the camera icon in Chrome’s address bar, choose Allow, then tap Start scan.':
+      n==='NotFoundError'?'No camera was found on this device.':
+      n==='NotReadableError'?'The camera is in use by another app or tab. Close it and retry.':
+      (err&&err.message)||'Could not open the camera.');
+  }
+  try{
+    const s=stream.getVideoTracks()[0].getSettings();
+    v.classList.toggle('mirror',s.facingMode!=='environment');
+    v.srcObject=stream;
+    await v.play();
+    await new Promise((res,rej)=>{
+      if(v.videoWidth&&v.readyState>=2) return res();
+      const t=setTimeout(()=>{v.removeEventListener('playing',ok);rej(new Error('The camera opened but sent no video. Close other camera apps and retry.'));},8000);
+      function ok(){if(v.videoWidth){clearTimeout(t);v.removeEventListener('playing',ok);res();}}
+      v.addEventListener('playing',ok);
+    });
+    // Camera labels are only available after permission is granted.
+    const cams=(await navigator.mediaDevices.enumerateDevices()).filter(d=>d.kind==='videoinput');
+    if(cams.length>1){
+      camSel.replaceChildren(...cams.map((d,i)=>{const o=document.createElement('option');o.value=d.deviceId;o.textContent=d.label||('Camera '+(i+1));return o;}));
+      if(s.deviceId) camSel.value=s.deviceId;
+      camSel.hidden=false;
+    }
+  }catch(e){releaseStream();throw e;}
+  box.classList.add('live'); // hides dotted guide + start text while video is live
+}
+function releaseStream(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}v.srcObject=null;}
+function stopCamera(){releaseStream();camSel.hidden=true;box.classList.remove('live');}
+
+async function sendFrame(){
+  if(busy||!running||!v.videoWidth||Date.now()<cooldownUntil) return;
+  busy=true;updateScanNow();lights(null);
+  show('Analysing…','Identifying the item.');status('Sending 1 image to the AI…');
+  try{
+    const w=v.videoWidth,h=v.videoHeight,cw=Math.round(w*.8),ch=Math.round(h*.8);
+    const sx=Math.round((w-cw)/2),sy=Math.round((h-ch)/2),sc=Math.min(1,640/Math.max(cw,ch));
+    c.width=Math.round(cw*sc);c.height=Math.round(ch*sc);
+    c.getContext('2d').drawImage(v,sx,sy,cw,ch,0,0,c.width,c.height);
+    const dataUrl=c.toDataURL('image/jpeg',.7);
+    controller=new AbortController();
+    const to=setTimeout(()=>controller.abort(),45000);
+    let resp;
+    try{resp=await fetch('/api/classify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({image:dataUrl}),signal:controller.signal});}
+    finally{clearTimeout(to);}
+    let p={};try{p=await resp.json();}catch(_){}
+    if(!resp.ok){const e=new Error(p.error||('Server error ('+resp.status+').'));e.status=resp.status;e.retry=p.retry_after||30;e.kind=p.kind;throw e;}
+    const r=p.result;
+    if(!r||!r.bin) throw new Error('Incomplete answer from the server. Tap Scan now again.');
+    if(!running) return;
+    if(r.bin==='unknown'){lights(null);show('Item not identified',r.note);}
+    else{lights(r.bin);show(r.object+' → '+r.label,r.note);}
+    status('Camera live · scan complete');
+  }catch(e){
+    if(e.name==='AbortError'){ if(running){show('Scan cancelled','The request timed out. Tap Scan now to retry.');status('Camera live · ready to scan');} }
+    else if(e.status===429){
+      const s=e.retry;cooldown(s);
+      show(e.kind==='throttle'?'Slow down':'AI rate limit reached','Wait '+s+' seconds, then tap Scan now again. The camera stays on.');
+      status('Rate limited · retry in '+s+'s');
+    }else{show('Could not scan',e.message||'Please try again.');status('Camera live · ready to scan');}
+  }finally{busy=false;controller=null;updateScanNow();}
+}
+
+async function start(){
+  btn.disabled=true;show('Starting camera…','Choose Allow when Chrome asks to use your camera.');status('Waiting for camera permission…');
+  try{
+    await startCamera();running=true;
+    btn.textContent='Stop scan';btn.classList.remove('primary');btn.disabled=false;updateScanNow();
+    status('Camera live · ready to scan');
+    show('Camera is live','Hold one item in view and tap Scan now.');
+  }catch(e){
+    running=false;stopCamera();btn.textContent='Start scan';btn.classList.add('primary');btn.disabled=false;updateScanNow();
+    status('Camera is off.');show('Camera unavailable',e.message||'Check camera permission.');
+  }
+}
+function stop(){
+  running=false;if(controller)controller.abort();
+  stopCamera();lights(null);
+  btn.textContent='Start scan';btn.classList.add('primary');btn.disabled=false;updateScanNow();
+  status('Camera is off.');show('Stopped','Tap Start scan to scan again.');
+}
+btn.onclick=()=>running?stop():start();
+scanNow.onclick=()=>sendFrame();
+camSel.onchange=async()=>{if(!running)return;releaseStream();try{await startCamera();}catch(e){stop();show('Camera unavailable',e.message);}};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&running)stop();});
+window.addEventListener('pagehide',releaseStream);
+</script>
+</body>
+</html>
