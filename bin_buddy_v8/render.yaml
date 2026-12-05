@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: bin-buddy-groq
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: gunicorn app:app
+    healthCheckPath: /health
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false   # Render asks you to type the key when you create the Blueprint
+      - key: GROQ_MODEL
+        value: qwen/qwen3.8-27b
