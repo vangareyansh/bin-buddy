@@ -2,6 +2,7 @@ services:
   - type: web
     name: bin-buddy-groq
     runtime: python
+    rootDir: bin_buddy_v8
     plan: free
     buildCommand: pip install -r requirements.txt
     startCommand: gunicorn app:app
